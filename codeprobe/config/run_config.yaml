@@ -1,0 +1,43 @@
+# run config
+
+seed: 42
+
+model:
+  local_name: "deepseek-coder:1.3b-base" # Ollama tag, GGUF, local
+  hf_name: "deepseek-ai/deepseek-coder-1.3b-base" # used on Colab
+  max_new_tokens: 512
+  temperature_greedy: 0.0 # pass@1
+  temperature_sample: 0.8 # pass@5
+  top_p: 0.95
+  samples_for_passk: 10 # for pass@5
+
+strategies: ["zero_shot", "rag", "finetune"]
+
+benchmarks:
+  python: ["humaneval", "mbpp_subset"]
+  cpp: ["humaneval_cpp"]
+  mbpp_subset_size: 150
+
+rag:
+  python_corpus: "code_search_net" # python split
+  cpp_corpus: "bigcode/the-stack-smol" # C++ subset
+  top_k: 3
+  embed_model: "sentence-transformers/all-MiniLM-L6-v2"
+
+finetune:
+  base: "deepseek-ai/deepseek-coder-1.3b-base"
+  data: "bigcode/the-stack-smol" # python + cpp subsets
+  method: "qlora"
+  bits: 4
+  lora_r: 8
+  lora_alpha: 16
+  epochs: 3
+  save_steps: 100 # colab drops sessions
+
+security:
+  python_tool: "bandit"
+  cpp_tool: "cppcheck"
+  cpp_std: "c++17"
+
+hallucination:
+  validate_sample_fraction: 0.15

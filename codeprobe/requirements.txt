@@ -1,0 +1,24 @@
+# local deps, no GPU. torch + bitsandbytes are colab only.
+
+# model + data
+huggingface-hub>=0.23
+datasets>=2.19
+ollama>=0.3.0
+
+# rag
+faiss-cpu>=1.8.0
+sentence-transformers>=3.0.0
+
+# security scanners (cppcheck is a system install, not pip)
+bandit>=1.7.8
+
+# stats + plotting
+scipy>=1.13
+pingouin>=0.5.4
+pandas>=2.2
+matplotlib>=3.8
+seaborn>=0.13
+
+# misc
+pyyaml>=6.0
+tqdm>=4.66
