@@ -3,6 +3,8 @@ Sample/
 .venv/
 __pycache__/
 *.pyc
+.agents/
+Our_Data/
 codeprobe/results*/
 codeprobe/results_check/
 codeprobe/results_smoke/

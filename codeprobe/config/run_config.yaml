@@ -19,8 +19,8 @@ benchmarks:
   mbpp_subset_size: 150
 
 rag:
-  python_corpus: "code_search_net" # python split
-  cpp_corpus: "bigcode/the-stack-smol" # C++ subset
+  python_corpus: "code-search-net/code_search_net" # python split
+  cpp_corpus: "bigcode/the-stack-smol" # C++ subset; gated on the Hub
   top_k: 3
   embed_model: "sentence-transformers/all-MiniLM-L6-v2"
 

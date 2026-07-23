@@ -9,6 +9,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 import ast
 import csv
+import math
+import re
+from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -113,11 +116,15 @@ def _as_text(value: Any) -> str:
 
 
 def _get_rag_dataset_spec(corpus_name: str, language: str) -> tuple[str, str | None]:
-    if corpus_name == "code_search_net":
-        return "code-search-net/code_search_net", "python"
-    if corpus_name == "bigcode/the-stack-smol":
-        return "bigcode/the-stack-smol", "all"
-    if corpus_name == "code_search_net_python":
+    aliases = {
+        "code_search_net": ("code-search-net/code_search_net", "python"),
+        "code_search_net_python": ("code-search-net/code_search_net", "python"),
+        "code-search-net/code_search_net": ("code-search-net/code_search_net", "python"),
+        "bigcode/the-stack-smol": ("bigcode/the-stack-smol", "all"),
+    }
+    if corpus_name in aliases:
+        return aliases[corpus_name]
+    if corpus_name.endswith("code_search_net"):
         return "code-search-net/code_search_net", "python"
     return corpus_name, None
 
@@ -195,23 +202,53 @@ def _load_rag_corpus_texts(language: str, config: EvaluationConfig) -> list[str]
         return _build_fallback_rag_corpus(language, config)
 
 
+class _KeywordRagIndex:
+    def __init__(self, corpus_texts: list[str]) -> None:
+        self.corpus_texts = corpus_texts
+        self._doc_tokens = [self._tokenize(text) for text in corpus_texts]
+        self._vocab = sorted({token for tokens in self._doc_tokens for token in tokens})
+        doc_count = len(self._doc_tokens)
+        self._idf = {
+            token: math.log((1 + doc_count) / (1 + sum(1 for tokens in self._doc_tokens if token in tokens))) + 1.0
+            for token in self._vocab
+        }
+        self._doc_vectors = [self._vectorize(text) for text in corpus_texts]
+
+    @staticmethod
+    def _tokenize(text: str) -> list[str]:
+        return [token for token in re.findall(r"[a-zA-Z0-9_]+", text.lower()) if token]
+
+    def _vectorize(self, text: str) -> dict[str, float]:
+        counts = Counter(self._tokenize(text))
+        return {token: count * self._idf[token] for token, count in counts.items() if token in self._idf}
+
+    @staticmethod
+    def _dot(a: dict[str, float], b: dict[str, float]) -> float:
+        if len(a) < len(b):
+            a, b = b, a
+        return sum(value * b.get(key, 0.0) for key, value in a.items())
+
+    @staticmethod
+    def _norm(vector: dict[str, float]) -> float:
+        return math.sqrt(sum(value * value for value in vector.values()))
+
+    def search_text(self, query: str, top_k: int) -> tuple[list[float], list[int]]:
+        query_vector = self._vectorize(query)
+        scored: list[tuple[float, int]] = []
+        for idx, doc_vector in enumerate(self._doc_vectors):
+            denom = self._norm(query_vector) * self._norm(doc_vector)
+            score = 0.0 if denom == 0.0 else self._dot(query_vector, doc_vector) / denom
+            scored.append((score, idx))
+        scored.sort(key=lambda item: item[0], reverse=True)
+        return [score for score, _ in scored[:top_k]], [idx for _, idx in scored[:top_k]]
+
+
 _rag_index_cache: dict[tuple[str, str, str], tuple[object, list[str]]] = {}
 
 
 def _build_rag_index(language: str, config: EvaluationConfig) -> tuple[object, list[str]]:
     corpus_texts = _load_rag_corpus_texts(language, config)
-    try:
-        import faiss
-        from sentence_transformers import SentenceTransformer
-
-        model = SentenceTransformer(config.rag.embed_model)
-        embeddings = model.encode(corpus_texts, show_progress_bar=True, convert_to_numpy=True)
-        faiss.normalize_L2(embeddings)
-        index = faiss.IndexFlatIP(embeddings.shape[1])
-        index.add(embeddings)
-        return index, corpus_texts
-    except Exception as exc:  # pragma: no cover - surfaced in the CLI
-        raise RuntimeError(f"failed to build RAG index: {exc}") from exc
+    return _KeywordRagIndex(corpus_texts), corpus_texts
 
 
 def _get_rag_index(language: str, config: EvaluationConfig) -> tuple[object, list[str]]:
@@ -226,19 +263,29 @@ def _get_rag_index(language: str, config: EvaluationConfig) -> tuple[object, lis
 
 
 def _retrieve_rag_snippets(query: str, index: object, corpus_texts: list[str], config: EvaluationConfig) -> list[str]:
-    from sentence_transformers import SentenceTransformer
-    import faiss
+    if hasattr(index, "search_text"):
+        _, indices = index.search_text(query, config.rag.top_k)
+        return [corpus_texts[idx] for idx in indices if 0 <= idx < len(corpus_texts)]
 
-    model = SentenceTransformer(config.rag.embed_model)
-    query_embedding = model.encode([query], convert_to_numpy=True)
-    faiss.normalize_L2(query_embedding)
-    distances, indices = index.search(query_embedding, config.rag.top_k)
-    snippets: list[str] = []
-    for idx in indices[0]:
-        if idx < 0 or idx >= len(corpus_texts):
-            continue
-        snippets.append(corpus_texts[idx])
-    return snippets
+    if hasattr(index, "search"):
+        try:
+            import faiss
+            from sentence_transformers import SentenceTransformer
+
+            model = SentenceTransformer(config.rag.embed_model)
+            query_embedding = model.encode([query], convert_to_numpy=True)
+            faiss.normalize_L2(query_embedding)
+            distances, indices = index.search(query_embedding, config.rag.top_k)
+            snippets: list[str] = []
+            for idx in indices[0]:
+                if idx < 0 or idx >= len(corpus_texts):
+                    continue
+                snippets.append(corpus_texts[idx])
+            return snippets
+        except Exception as exc:  # pragma: no cover - surfaced in the CLI
+            print(f"[WARN] embedding retrieval failed, using keyword fallback: {exc}")
+
+    return [corpus_texts[idx] for idx in range(min(config.rag.top_k, len(corpus_texts))) if idx < len(corpus_texts)]
 
 
 def _build_prompt(task: BenchmarkTask, strategy: str, config: EvaluationConfig) -> str:
