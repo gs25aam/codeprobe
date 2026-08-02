@@ -6,9 +6,9 @@ reuse the same pipeline for RAG and fine-tuning.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import ast
 import csv
+from dataclasses import dataclass
 import math
 import re
 from collections import Counter
@@ -99,6 +99,13 @@ class TaskResult:
     pass_at_5: bool
 
 
+@dataclass(frozen=True)
+class _RagIndexBundle:
+    index: object
+    corpus_texts: list[str]
+    backend: str
+
+
 def _load_tasks_for_benchmark(benchmark: str, config: EvaluationConfig, limit: int | None) -> list[BenchmarkTask]:
     if benchmark == "mbpp_subset":
         limit = config.mbpp_subset_size if limit is None else limit
@@ -142,6 +149,39 @@ def _build_fallback_rag_corpus(language: str, config: EvaluationConfig) -> list[
     return fallback_texts
 
 
+def _make_rag_text(row: dict[str, Any]) -> str:
+    parts: list[str] = []
+    doc = (
+        row.get("docstring")
+        or row.get("func_documentation_string")
+        or row.get("documentation")
+        or row.get("doc")
+        or row.get("comment")
+        or row.get("func_docstring")
+    )
+    code = (
+        row.get("code")
+        or row.get("func_code_string")
+        or row.get("whole_func_string")
+        or row.get("content")
+        or row.get("text")
+        or row.get("raw_text")
+    )
+    if doc:
+        parts.append(_as_text(doc))
+    if code:
+        parts.append(_as_text(code))
+    if row.get("path"):
+        parts.append(f"path: {_as_text(row.get('path'))}")
+    if row.get("func_path_in_repository"):
+        parts.append(f"path: {_as_text(row.get('func_path_in_repository'))}")
+    if row.get("repository_name"):
+        parts.append(f"repo: {_as_text(row.get('repository_name'))}")
+    if row.get("repo_name"):
+        parts.append(f"repo: {_as_text(row.get('repo_name'))}")
+    return "\n\n".join(part for part in parts if part).strip()
+
+
 def _load_rag_corpus_texts(language: str, config: EvaluationConfig) -> list[str]:
     corpus_name = config.rag.python_corpus if language == "python" else config.rag.cpp_corpus
     dataset_id, dataset_config = _get_rag_dataset_spec(corpus_name, language)
@@ -161,36 +201,7 @@ def _load_rag_corpus_texts(language: str, config: EvaluationConfig) -> list[str]
 
         corpus_texts: list[str] = []
         for row in dataset:
-            parts: list[str] = []
-            doc = (
-                row.get("docstring")
-                or row.get("func_documentation_string")
-                or row.get("documentation")
-                or row.get("doc")
-                or row.get("comment")
-                or row.get("func_docstring")
-            )
-            code = (
-                row.get("code")
-                or row.get("func_code_string")
-                or row.get("whole_func_string")
-                or row.get("content")
-                or row.get("text")
-                or row.get("raw_text")
-            )
-            if doc:
-                parts.append(_as_text(doc))
-            if code:
-                parts.append(_as_text(code))
-            if row.get("path"):
-                parts.append(f"path: {_as_text(row.get('path'))}")
-            if row.get("func_path_in_repository"):
-                parts.append(f"path: {_as_text(row.get('func_path_in_repository'))}")
-            if row.get("repository_name"):
-                parts.append(f"repo: {_as_text(row.get('repository_name'))}")
-            if row.get("repo_name"):
-                parts.append(f"repo: {_as_text(row.get('repo_name'))}")
-            text = "\n\n".join(part for part in parts if part).strip()
+            text = _make_rag_text(row)
             if text:
                 corpus_texts.append(text)
 
@@ -200,6 +211,26 @@ def _load_rag_corpus_texts(language: str, config: EvaluationConfig) -> list[str]
     except Exception as exc:  # pragma: no cover - surfaced in the CLI
         print(f"[WARN] failed to load RAG corpus {corpus_name}: {exc}")
         return _build_fallback_rag_corpus(language, config)
+
+
+def _embed_texts(texts: list[str], embed_model: str) -> tuple[object, object]:
+    from sentence_transformers import SentenceTransformer
+    import numpy as np
+
+    model = SentenceTransformer(embed_model, local_files_only=True)
+    embeddings = model.encode(texts, convert_to_numpy=True, normalize_embeddings=True)
+    embeddings = np.ascontiguousarray(embeddings, dtype="float32")
+    return model, embeddings
+
+
+def _build_faiss_rag_index(corpus_texts: list[str], config: EvaluationConfig) -> object:
+    import faiss
+
+    _, embeddings = _embed_texts(corpus_texts, config.rag.embed_model)
+    dimension = int(embeddings.shape[1])
+    index = faiss.IndexFlatIP(dimension)
+    index.add(embeddings)
+    return index
 
 
 class _KeywordRagIndex:
@@ -243,15 +274,20 @@ class _KeywordRagIndex:
         return [score for score, _ in scored[:top_k]], [idx for _, idx in scored[:top_k]]
 
 
-_rag_index_cache: dict[tuple[str, str, str], tuple[object, list[str]]] = {}
+_rag_index_cache: dict[tuple[str, str, str], _RagIndexBundle] = {}
 
 
-def _build_rag_index(language: str, config: EvaluationConfig) -> tuple[object, list[str]]:
+def _build_rag_index(language: str, config: EvaluationConfig) -> _RagIndexBundle:
     corpus_texts = _load_rag_corpus_texts(language, config)
-    return _KeywordRagIndex(corpus_texts), corpus_texts
+    try:
+        index = _build_faiss_rag_index(corpus_texts, config)
+        return _RagIndexBundle(index=index, corpus_texts=corpus_texts, backend="faiss")
+    except Exception as exc:  # pragma: no cover - surfaced in the CLI
+        print(f"[WARN] faiss retrieval unavailable, using keyword fallback: {exc}")
+        return _RagIndexBundle(index=_KeywordRagIndex(corpus_texts), corpus_texts=corpus_texts, backend="keyword")
 
 
-def _get_rag_index(language: str, config: EvaluationConfig) -> tuple[object, list[str]]:
+def _get_rag_index(language: str, config: EvaluationConfig) -> _RagIndexBundle:
     cache_key = (
         config.rag.python_corpus if language == "python" else config.rag.cpp_corpus,
         language,
@@ -269,13 +305,8 @@ def _retrieve_rag_snippets(query: str, index: object, corpus_texts: list[str], c
 
     if hasattr(index, "search"):
         try:
-            import faiss
-            from sentence_transformers import SentenceTransformer
-
-            model = SentenceTransformer(config.rag.embed_model)
-            query_embedding = model.encode([query], convert_to_numpy=True)
-            faiss.normalize_L2(query_embedding)
-            distances, indices = index.search(query_embedding, config.rag.top_k)
+            _, query_embedding = _embed_texts([query], config.rag.embed_model)
+            _, indices = index.search(query_embedding, config.rag.top_k)
             snippets: list[str] = []
             for idx in indices[0]:
                 if idx < 0 or idx >= len(corpus_texts):
@@ -294,11 +325,11 @@ def _build_prompt(task: BenchmarkTask, strategy: str, config: EvaluationConfig) 
     if strategy != "rag":
         raise NotImplementedError(f"strategy not implemented yet: {strategy}")
 
-    index, corpus_texts = _get_rag_index(task.language, config)
-    snippets = _retrieve_rag_snippets(task.prompt, index, corpus_texts, config)
+    rag_bundle = _get_rag_index(task.language, config)
+    snippets = _retrieve_rag_snippets(task.prompt, rag_bundle.index, rag_bundle.corpus_texts, config)
     retrieved_context = "\n\n---\n\n".join(snippets)
     return (
-        "Use the following relevant code snippets from a retrieval corpus to help solve the task. "
+        f"Use the following relevant code snippets from a {rag_bundle.backend} retrieval corpus to help solve the task. "
         "Do not include the retrieval source text in the final answer unless it is necessary for correctness.\n\n"
         f"Retrieved context:\n{retrieved_context}\n\n{task.prompt}"
     )
