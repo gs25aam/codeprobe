@@ -1,0 +1,39 @@
+# Local QLoRA inference deps.
+#
+# torch is NOT listed here on purpose. The correct wheel differs per platform
+# (CUDA build on an Nvidia box, default build for Apple MPS / CPU), so the
+# setup scripts pick the right index and install it before this file.
+#
+# requirements.txt stays as it is: it predates local GPU work and describes the
+# Ollama + analysis stack. This file is additive, it does not replace it.
+
+# transformers stack for loading the base model + LoRA adapter
+transformers>=4.44
+peft>=0.20            # adapter_config.json was written by peft 0.20.0
+accelerate>=0.33
+safetensors>=0.4
+sentencepiece>=0.2
+
+# QLoRA training. bitsandbytes supplies the 4-bit NF4 quantisation and needs a
+# CUDA GPU; inference works without it, so a CPU-only machine can still run the
+# evaluation and the demo, just not the training step.
+bitsandbytes>=0.43
+trl>=0.9
+
+# report tooling: analysis/fix_fpr.py edits the .docx
+python-docx>=1.1
+
+# demo recording: frontend/record_demo.py drives the UI and writes a video.
+# The browser binary is installed separately by the setup script.
+playwright>=1.44
+
+# demo API + UI backend (backend/app.py)
+fastapi>=0.111
+uvicorn>=0.30
+
+# provider clients used by llm_client.py. requirements.txt predates the
+# Replicate/DeepSeek work, so these are listed here to keep the API path
+# installable on a fresh machine.
+replicate>=0.32
+openai>=1.40
+python-dotenv>=1.0

@@ -11,7 +11,11 @@ model:
   top_p: 0.95
   samples_for_passk: 10 # for pass@5
 
-strategies: ["zero_shot", "rag", "finetune"]
+# zero_shot / rag  -> the API model above (hf_name is not used for these)
+# finetune         -> local deepseek-coder-1.3b + the QLoRA adapter
+# base_local       -> the same local 1.3b with no adapter, the control arm for
+#                     the fine-tuned vs not comparison
+strategies: ["zero_shot", "rag", "finetune", "base_local"]
 
 benchmarks:
   python: ["humaneval", "mbpp_subset"]

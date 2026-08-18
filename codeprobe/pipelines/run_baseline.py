@@ -24,8 +24,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--strategy",
         default="zero_shot",
-        choices=["zero_shot", "rag"],
-        help="Strategy to run",
+        choices=["zero_shot", "rag", "finetune", "base_local"],
+        help=(
+            "Strategy to run. zero_shot and rag call the configured API model. "
+            "finetune runs the local 1.3b base plus the QLoRA adapter. "
+            "base_local runs the same local 1.3b with no adapter, which is the "
+            "control for the fine-tuned vs not comparison."
+        ),
     )
     parser.add_argument(
         "--benchmark",

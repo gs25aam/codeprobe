@@ -1,0 +1,18 @@
+{
+  "model": "deepseek-ai/deepseek-coder-1.3b-base",
+  "method": "QLoRA",
+  "bits": 4,
+  "quantization": "NF4",
+  "double_quantization": true,
+  "lora_r": 8,
+  "lora_alpha": 16,
+  "lora_dropout": 0.05,
+  "epochs": 2.0,
+  "batch_size": 1,
+  "gradient_accumulation": 4,
+  "learning_rate": 0.0002,
+  "max_seq_length": 1024,
+  "save_steps": 100,
+  "dataset": "data/finetune/mbpp_instruct_train.jsonl",
+  "dataset_size": 127
+}

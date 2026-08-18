@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>CodeProbe - AI Code Generator</title>
+
+    <link
+        rel="stylesheet"
+        href="style.css"
+    >
+
+</head>
+
+
+<body>
+
+    <!-- =====================================================
+         HEADER
+    ====================================================== -->
+
+    <header class="header">
+
+        <div class="logo">
+
+            <span class="logo-icon">&lt;/&gt;</span>
+
+            <span>CodeProbe</span>
+
+        </div>
+
+        <div class="header-badge">
+            AI CODE GENERATOR
+        </div>
+
+    </header>
+
+
+
+    <!-- =====================================================
+         MAIN CONTAINER
+    ====================================================== -->
+
+    <main class="container">
+
+
+        <!-- =================================================
+             HERO SECTION
+        ================================================== -->
+
+        <section class="hero">
+
+            <div class="hero-badge">
+                POWERED BY DEEPSEEK-CODER + QLORA
+            </div>
+
+            <h1>
+                Generate Code
+                <span>with AI</span>
+            </h1>
+
+            <p>
+                Describe your coding problem and let
+                CodeProbe generate the solution for you.
+            </p>
+
+        </section>
+
+
+
+        <!-- =================================================
+             GENERATOR SECTION
+        ================================================== -->
+
+        <section class="generator">
+
+
+            <!-- QUESTION -->
+
+            <div class="input-group">
+
+                <label for="question">
+                    Coding Problem
+                </label>
+
+                <textarea
+                    id="question"
+                    placeholder="Example: Write a Python program to check whether a number is prime."
+                    rows="7"
+                ></textarea>
+
+            </div>
+
+
+
+            <!-- LANGUAGE -->
+
+            <div class="input-group">
+
+                <label for="language">
+                    Programming Language
+                </label>
+
+                <select id="language">
+
+                    <option value="Python">
+                        Python
+                    </option>
+
+                    <option value="C++">
+                        C++
+                    </option>
+
+                </select>
+
+            </div>
+
+
+
+            <!-- GENERATE BUTTON -->
+
+            <button
+                id="generateBtn"
+                class="generate-btn"
+                type="button"
+            >
+
+                <span id="buttonText">
+                    Generate Code
+                </span>
+
+                <span
+                    id="loader"
+                    class="loader hidden"
+                ></span>
+
+            </button>
+
+
+        </section>
+
+
+
+        <!-- =================================================
+             OUTPUT SECTION
+        ================================================== -->
+
+        <section class="output-section">
+
+
+            <!-- OUTPUT HEADER -->
+
+            <div class="output-header">
+
+                <div>
+
+                    <h2>
+                        Generated Code
+                    </h2>
+
+                    <p id="outputStatus">
+                        Ready to generate code
+                    </p>
+
+                </div>
+
+
+                <div class="output-actions">
+
+                    <button
+                        id="copyBtn"
+                        type="button"
+                    >
+                        Copy
+                    </button>
+
+                    <button
+                        id="downloadBtn"
+                        type="button"
+                    >
+                        Download
+                    </button>
+
+                </div>
+
+            </div>
+
+
+
+            <!-- CODE OUTPUT -->
+
+            <div class="code-container">
+
+                <pre><code id="codeOutput">// Your generated code will appear here.</code></pre>
+
+            </div>
+
+
+        </section>
+
+
+
+        <!-- =================================================
+             INFORMATION
+        ================================================== -->
+
+        <section class="info-section">
+
+            <div class="info-item">
+
+                <strong>
+                    AI Model
+                </strong>
+
+                <span>
+                    DeepSeek-Coder 1.3B
+                </span>
+
+            </div>
+
+
+            <div class="info-item">
+
+                <strong>
+                    Fine-Tuning
+                </strong>
+
+                <span>
+                    QLoRA
+                </span>
+
+            </div>
+
+
+            <div class="info-item">
+
+                <strong>
+                    Backend
+                </strong>
+
+                <span>
+                    FastAPI
+                </span>
+
+            </div>
+
+
+            <div class="info-item">
+
+                <strong>
+                    Supported Languages
+                </strong>
+
+                <span>
+                    Python · C++
+                </span>
+
+            </div>
+
+        </section>
+
+
+
+    </main>
+
+
+
+    <!-- =====================================================
+         FOOTER
+    ====================================================== -->
+
+    <footer>
+
+        <p>
+            CodeProbe · AI Code Generator
+        </p>
+
+        <p>
+            DeepSeek-Coder + QLoRA
+        </p>
+
+    </footer>
+
+
+
+    <!-- =====================================================
+         JAVASCRIPT
+    ====================================================== -->
+
+    <script src="script.js"></script>
+
+</body>
+
+</html>
